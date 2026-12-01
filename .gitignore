@@ -1,0 +1,8 @@
+node_modules/
+dist/
+app/cmd/setup/MiruroRPC.exe
+app/cmd/mirurorpc/rsrc_windows_amd64.syso
+app/cmd/setup/rsrc_windows_amd64.syso
+*.log
+.DS_Store
+Thumbs.db
