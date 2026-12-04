@@ -91,8 +91,25 @@
   }
 
   function getAnimeTitle(preferDocumentTitle) {
-    // 1. Series link on the page (watch pages link back to the anime)
-    const seriesLink = document.querySelector('a[href*="/info/"], a[href*="/anime/"]');
+    // 0. The anime details page's own title heading:
+    //    <h1 id="anime-title" class="info-title ...">Josee, the Tiger and the Fish</h1>
+    const detailH1 = document.querySelector('#anime-title, h1.info-title');
+    const fromDetailH1 = detailH1 ? usableTitle(detailH1.textContent) : '';
+    if (fromDetailH1) return fromDetailH1;
+
+    // 1. Series link on the page (watch pages link back to the anime).
+    //    Same-site links only: the AniList button points to
+    //    anilist.co/anime/... which also matches a[href*="/anime/"] and
+    //    was wrongly returned as the anime title.
+    const seriesLink = Array.from(
+      document.querySelectorAll('a[href*="/info/"], a[href*="/anime/"]')
+    ).find((a) => {
+      try {
+        return new URL(a.href, document.location.href).host === document.location.host;
+      } catch (_) {
+        return false;
+      }
+    });
     const fromLink = seriesLink ? usableTitle(seriesLink.textContent) : '';
     if (fromLink) return fromLink;
 
@@ -258,11 +275,11 @@
 
     /* Anime details page: "browsing anime" screen */
     if (kind === 'info') {
-      const animeName = getAnimeTitle(false); // info-page h1 is the anime title
+      const animeName = getAnimeTitle(false); // prefers #anime-title, then same-site links
       return {
         clear: false,
         type: 0, // Playing (browsing)
-        details: animeName || 'Browsing Anime',
+        details: animeName || 'Miruro',
         state: 'Browsing Anime Details',
         largeImageKey: getLargeImageUrl() || MIRURO_LOGO,
         largeImageText: animeName || 'Miruro',
