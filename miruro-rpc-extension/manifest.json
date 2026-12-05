@@ -19,11 +19,19 @@
     "*://*.miruro.tv/*",
     "*://*.miruro.cx/*",
     "*://*.miruro.online/*",
+    "*://*.miruro.to/*",
+    "*://*.miruro.bz/*",
     "http://127.0.0.1:3721/*"
   ],
   "content_scripts": [
     {
-      "matches": ["*://*.miruro.tv/*", "*://*.miruro.cx/*", "*://*.miruro.online/*"],
+      "matches": [
+        "*://*.miruro.tv/*",
+        "*://*.miruro.cx/*",
+        "*://*.miruro.online/*",
+        "*://*.miruro.to/*",
+        "*://*.miruro.bz/*"
+      ],
       "js": ["content.js"],
       "run_at": "document_idle"
     },

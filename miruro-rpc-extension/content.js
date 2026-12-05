@@ -68,7 +68,7 @@
   // Strip site noise: "Watch Dragon Ball Z Episode 12 - Miruro" -> "Dragon Ball Z"
   function cleanSeriesTitle(raw) {
     let clean = (raw || '').trim();
-    clean = clean.replace(/\s*[-\u2013\u2014\u00b7|/]\s*Miruro(?:\.tv|\.cx|\.online)?.*$/i, '').trim();
+    clean = clean.replace(/\s*[-\u2013\u2014\u00b7|/]\s*Miruro(?:\.tv|\.cx|\.online|\.to|\.bz)?.*$/i, '').trim();
     clean = clean.replace(/^Watch(?:ing)?\s+/i, '').trim();
     clean = clean.replace(/\s+(?:[-\u2013\u2014\u00b7|]\s*)?(?:Episode|Ep\.?)\s*\d+.*$/i, '').trim();
     return clean;
