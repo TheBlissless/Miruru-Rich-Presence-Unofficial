@@ -32,6 +32,11 @@ import (
 //go:embed MiruroRPC.exe
 var appExe []byte // built by build.sh / build.bat before this package
 
+// setupVersion is stamped in by build.sh / build.bat via
+// -ldflags "-X main.setupVersion=…" and lands in the Add/Remove-Programs
+// entry (Windows' "Apps & features" list).
+var setupVersion = "dev"
+
 const installDirName = "Miruro RPC"
 
 func main() {
@@ -86,7 +91,7 @@ func install() {
 	}
 
 	sizeKB := uint32((len(appExe) + len(selfBytes) + 1023) / 1024)
-	if err := winreg.WriteARP(dir, sizeKB); err != nil {
+	if err := winreg.WriteARP(dir, sizeKB, setupVersion); err != nil {
 		fatal("Could not register the Add/Remove-Programs entry: " + err.Error())
 	}
 

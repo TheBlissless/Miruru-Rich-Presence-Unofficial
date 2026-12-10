@@ -378,3 +378,40 @@ func TestStatusToggle(t *testing.T) {
 		t.Fatal("discord should be up")
 	}
 }
+
+// ── Heartbeat watchdog ─────────────────────────────────────────
+
+func TestWatchdogClearsStalePresence(t *testing.T) {
+	mock := &mockConn{}
+	client := connectedClient(mock)
+	srv := &Server{status: NewStatus(true), client: client, log: log.New(io.Discard, "", 0)}
+
+	// Before any heartbeat: nothing to clear, must not write frames.
+	if _, saw := srv.heartbeatAge(time.Now()); saw {
+		t.Fatal("no heartbeat should have been seen yet")
+	}
+	srv.checkStale(time.Now())
+	if len(mock.writtenBytes()) != 0 {
+		t.Fatal("watchdog must not write anything before the first heartbeat")
+	}
+
+	// Fresh heartbeat: an applied activity survives the check.
+	srv.touch(time.Now())
+	client.SetActivity(&Activity{Details: "Dragon Ball Z"})
+	srv.checkStale(time.Now())
+	if !client.HasActivity() {
+		t.Fatal("fresh heartbeat must keep the presence")
+	}
+
+	// Heartbeat older than the TTL: the presence is cleared.
+	srv.mu.Lock()
+	srv.lastSeen = time.Now().Add(-activityTTL - time.Second)
+	srv.mu.Unlock()
+	srv.checkStale(time.Now())
+	if client.HasActivity() {
+		t.Fatal("stale heartbeat must clear the presence")
+	}
+	if !strings.Contains(string(mock.writtenBytes()), `"activity":null`) {
+		t.Fatal("watchdog must send a null activity to clear the presence")
+	}
+}

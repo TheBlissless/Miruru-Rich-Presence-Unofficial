@@ -4,6 +4,20 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# VERSION is stamped into both exes; it must match the GitHub release tag
+# (without the "v"), otherwise the app's updater will offer it as a new one.
+# UPDATE_REPO is the "owner/name" of the GitHub repo whose Releases are the
+# update feed. It MUST point at the repo that publishes these exes — a fork
+# must not update itself with the upstream's releases. Empty disables the
+# updater ("Check for updates…" explains how to enable it).
+VERSION="1.2.4"
+UPDATE_REPO="TheBlissless/Miruru-Rich-Presence-Unofficial"
+
+LDFLAGS="-s -w -H windowsgui -X main.appVersion=$VERSION -X main.setupVersion=$VERSION"
+if [ -n "$UPDATE_REPO" ]; then
+  LDFLAGS="$LDFLAGS -X main.updateRepo=$UPDATE_REPO"
+fi
+
 (
   cd app
 
@@ -18,13 +32,13 @@ cd "$(dirname "$0")"
   mkdir -p ../dist
 
   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
-    -ldflags "-s -w -H windowsgui" \
+    -ldflags "$LDFLAGS" \
     -o ../dist/MiruroRPC-Portable.exe ./cmd/mirurorpc
 
   # The setup embeds the app exe.
   cp ../dist/MiruroRPC-Portable.exe cmd/setup/MiruroRPC.exe
   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
-    -ldflags "-s -w -H windowsgui" \
+    -ldflags "$LDFLAGS" \
     -o ../dist/MiruroRPC-Setup.exe ./cmd/setup
   rm -f cmd/setup/MiruroRPC.exe
 )

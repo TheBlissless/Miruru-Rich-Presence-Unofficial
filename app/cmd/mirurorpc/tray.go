@@ -23,6 +23,7 @@ var iconICO []byte
 //   - Enabled                         (checkbox: presence on/off)
 //   - Start with Windows              (checkbox: HKCU Run entry)
 //   - Test presence (10 s)            (push a test activity to Discord)
+//   - Check for updates…              (look for a newer GitHub release)
 //   - Exit
 func runTray(status *rpc.Status, client *rpc.Client, cfg Config, cfgPath string, logger *log.Logger) {
 	systray.Run(func() { onTrayReady(status, client, cfg, cfgPath, logger) }, func() {})
@@ -51,6 +52,7 @@ func onTrayReady(status *rpc.Status, client *rpc.Client, cfg Config, cfgPath str
 	systray.AddSeparator()
 
 	mTest := systray.AddMenuItem("Test presence (10 s)", "Push a test activity to Discord for 10 seconds")
+	mUpdate := systray.AddMenuItem("Check for updates…", "Look for a newer Miruro RPC release on GitHub")
 	mExit := systray.AddMenuItem("Exit", "Quit Miruro RPC")
 
 	// syncStatusText mirrors the Discord connection and the enabled state in
@@ -144,7 +146,7 @@ func onTrayReady(status *rpc.Status, client *rpc.Client, cfg Config, cfgPath str
 					logger.Printf("tray: test presence (10 s)")
 					client.SetActivity(&rpc.Activity{
 						Type:    3,
-						Details: "Miruro RPC",
+						Details: "Miruro",
 						State:   "Test — if you read this, app to Discord works",
 					})
 					time.Sleep(10 * time.Second)
@@ -155,6 +157,12 @@ func onTrayReady(status *rpc.Status, client *rpc.Client, cfg Config, cfgPath str
 						client.Clear()
 					}
 				}()
+
+			case <-mUpdate.ClickedCh:
+				// Runs in its own goroutine: the check involves network
+				// requests and message boxes (the click loop must stay
+				// responsive — see the comment above).
+				go checkForUpdate(true, cfg, cfgPath, logger)
 
 			case <-mExit.ClickedCh:
 				systray.Quit()

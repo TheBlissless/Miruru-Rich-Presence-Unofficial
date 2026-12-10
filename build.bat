@@ -4,6 +4,18 @@ rem Needs Go 1.24+ (https://go.dev/dl/).
 setlocal
 cd /d "%~dp0"
 
+rem VERSION is stamped into both exes; it must match the GitHub release tag
+rem (without the "v"), otherwise the app's updater will offer it as a new one.
+rem UPDATE_REPO is the "owner/name" of the GitHub repo whose Releases are the
+rem update feed. It MUST point at the repo that publishes these exes - a fork
+rem must not update itself with the upstream's releases. Empty disables the
+rem updater ("Check for updates..." explains how to enable it).
+set VERSION=1.2.4
+set UPDATE_REPO=TheBlissless/Miruru-Rich-Presence-Unofficial
+
+set LDFLAGS=-s -w -H windowsgui -X main.appVersion=%VERSION% -X main.setupVersion=%VERSION%
+if not "%UPDATE_REPO%"=="" set LDFLAGS=%LDFLAGS% -X main.updateRepo=%UPDATE_REPO%
+
 pushd app
 
 go run github.com/akavel/rsrc@latest -ico cmd/mirurorpc/icon.ico -manifest cmd/mirurorpc/app.manifest -arch amd64 -o cmd/mirurorpc/rsrc_windows_amd64.syso || goto :err
@@ -14,10 +26,10 @@ set CGO_ENABLED=0
 set GOOS=windows
 set GOARCH=amd64
 
-go build -trimpath -ldflags "-s -w -H windowsgui" -o ..\dist\MiruroRPC-Portable.exe ./cmd/mirurorpc || goto :err
+go build -trimpath -ldflags "%LDFLAGS%" -o ..\dist\MiruroRPC-Portable.exe ./cmd/mirurorpc || goto :err
 
 copy /y ..\dist\MiruroRPC-Portable.exe cmd\setup\MiruroRPC.exe >nul || goto :err
-go build -trimpath -ldflags "-s -w -H windowsgui" -o ..\dist\MiruroRPC-Setup.exe ./cmd/setup || goto :err
+go build -trimpath -ldflags "%LDFLAGS%" -o ..\dist\MiruroRPC-Setup.exe ./cmd/setup || goto :err
 del cmd\setup\MiruroRPC.exe || goto :err
 
 popd

@@ -282,6 +282,14 @@ func (c *Client) Clear() {
 	c.SetActivity(nil)
 }
 
+// HasActivity reports whether an activity is currently applied (and is
+// re-applied automatically after a Discord reconnect).
+func (c *Client) HasActivity() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.activity != nil && !c.activity.Clear
+}
+
 func (c *Client) pushCurrent() {
 	c.mu.Lock()
 	a := c.activity

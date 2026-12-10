@@ -14,6 +14,9 @@ import (
 type Config struct {
 	Enabled         bool `json:"enabled"`
 	StartupPrompted bool `json:"startupPrompted"`
+	// SkipUpdateVersion is the release tag the user chose not to be asked
+	// about again ("skip this version" in the update prompt).
+	SkipUpdateVersion string `json:"skipUpdateVersion,omitempty"`
 }
 
 func configDir() (string, error) {

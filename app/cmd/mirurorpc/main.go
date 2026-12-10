@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"mirurorpc/internal/rpc"
+	"mirurorpc/internal/update"
 	"mirurorpc/internal/winreg"
 )
 
@@ -26,8 +27,24 @@ const (
 	discordClientID = "1577062623277490327"
 )
 
+// Stamped in by build.sh / build.bat via
+// -ldflags "-X main.appVersion=… -X main.updateRepo=…". The "dev" defaults
+// (a plain `go build` / `go run`) disable the self-updater; updateRepo is
+// the "owner/name" of the GitHub repo whose Releases are the update feed.
+// It must point at the repo that publishes the releases — a fork must not
+// silently "update" itself with the upstream's exes.
+var (
+	appVersion = "dev"
+	updateRepo = ""
+)
+
 func main() {
-	if alreadyRunning() {
+	// A relaunch right after a self-update passes -updaterestart: the
+	// previous instance is exiting, so wait for it to release the
+	// single-instance mutex (and its port) instead of showing "already
+	// running".
+	waitForExit := len(os.Args) > 1 && os.Args[1] == "-updaterestart"
+	if alreadyRunning(waitForExit) {
 		msgBox(appTitle, "Miruro RPC is already running. Look for its icon in the system tray.", mbIconInfo)
 		return
 	}
@@ -72,6 +89,18 @@ func main() {
 			logger.Printf("autostart refresh: %v", err)
 		}
 	}
+
+	// Self-update: remove the leftover of a previous in-place update, and
+	// look for a newer release a few seconds after startup (the tray menu
+	// also has a manual "Check for updates…"). The check is quiet unless an
+	// update is found.
+	if exe, err := os.Executable(); err == nil {
+		update.RemoveStaleOld(exe)
+	}
+	go func() {
+		time.Sleep(5 * time.Second)
+		checkForUpdate(false, cfg, cfgPath, logger)
+	}()
 
 	runTray(status, client, cfg, cfgPath, logger)
 }

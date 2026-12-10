@@ -65,8 +65,10 @@ func SetStartup(enable bool) error {
 	return SetStartupFor(true, exe)
 }
 
-// WriteARP registers the installed app in Add/Remove Programs.
-func WriteARP(installDir string, sizeKB uint32) error {
+// WriteARP registers the installed app in Add/Remove Programs. version is
+// stamped in at build time (setupVersion in cmd/setup) and shown under
+// "Apps & features".
+func WriteARP(installDir string, sizeKB uint32, version string) error {
 	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, arpKeyPath, registry.SET_VALUE)
 	if err != nil {
 		return fmt.Errorf("open uninstall key: %w", err)
@@ -80,7 +82,7 @@ func WriteARP(installDir string, sizeKB uint32) error {
 		value string
 	}{
 		{"DisplayName", "Miruro Discord RPC"},
-		{"DisplayVersion", "1.2.3"},
+		{"DisplayVersion", version},
 		{"DisplayIcon", `"` + appExe + `"`},
 		{"UninstallString", `"` + uninstExe + `"`},
 		{"InstallLocation", `"` + installDir + `"`},

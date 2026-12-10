@@ -6,11 +6,28 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
-// maxBodySize limits POST bodies accepted from the extension.
-const maxBodySize = 32 << 10
+const (
+	// maxBodySize limits POST bodies accepted from the extension.
+	maxBodySize = 32 << 10
+
+	// activityTTL is how long the presence survives after the last POST
+	// from the extension. The content script re-sends its payload every
+	// ~2s (worst case 20s; once a minute when Chrome throttles hidden
+	// tabs), so any live miruro tab keeps the heartbeat fresh. When the
+	// browser quits, the extension's beforeunload clear is routinely
+	// lost — the MV3 service worker is torn down mid-relay and the
+	// sendBeacon fallback is blocked by Chrome's Local Network Access
+	// policy — and without a watchdog the last activity would stick on
+	// Discord forever (it is even re-applied after Discord reconnects).
+	activityTTL = 2 * time.Minute
+
+	// watchdogTick is how often the heartbeat is checked.
+	watchdogTick = 15 * time.Second
+)
 
 // Server is the loopback HTTP endpoint the browser extension talks to.
 // It answers CORS preflights so the content script can POST from the
@@ -19,6 +36,10 @@ type Server struct {
 	status *Status
 	client *Client
 	log    *log.Logger
+
+	mu          sync.Mutex
+	lastSeen    time.Time // when the last /activity POST arrived
+	sawActivity bool      // whether any POST has arrived since start
 }
 
 // StartServer starts the loopback HTTP server and blocks serving requests.
@@ -32,6 +53,7 @@ func StartServer(addr string, status *Status, client *Client, logger *log.Logger
 		return err // "listening on" is only logged after the bind really worked
 	}
 	logger.Printf("http: listening on http://%s", addr)
+	go s.watchdog() // clears the presence when the extension stops POSTing
 	srv := &http.Server{Handler: s.mux()}
 	return srv.Serve(ln)
 }
@@ -86,6 +108,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 			a.StartTimestamp, a.EndTimestamp, time.Now().UnixMilli(),
 			(a.EndTimestamp-time.Now().UnixMilli())/1000)
 	}
+	s.touch(time.Now())
 	s.status.SetLast(&a)
 	if !s.status.Enabled() {
 		s.log.Printf("http: presence is disabled — activity ignored")
@@ -98,6 +121,51 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		s.client.SetActivity(&a)
 	}
 	writeJSON(w, map[string]any{"ok": true, "enabled": true})
+}
+
+// touch records a heartbeat from the extension.
+func (s *Server) touch(at time.Time) {
+	s.mu.Lock()
+	s.lastSeen = at
+	s.sawActivity = true
+	s.mu.Unlock()
+}
+
+// heartbeatAge returns how long ago the last /activity POST arrived, and
+// whether one ever arrived.
+func (s *Server) heartbeatAge(now time.Time) (time.Duration, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.sawActivity {
+		return 0, false
+	}
+	return now.Sub(s.lastSeen), true
+}
+
+// checkStale clears the presence when the last heartbeat is older than
+// activityTTL. A POST racing the check simply re-sends its payload within
+// RESEND_MS (20s), so the tiny check-then-clear window self-heals.
+func (s *Server) checkStale(now time.Time) {
+	age, saw := s.heartbeatAge(now)
+	if !saw || age <= activityTTL {
+		return
+	}
+	if !s.client.HasActivity() {
+		return
+	}
+	s.log.Printf("http: no extension heartbeat for %s — clearing presence (browser closed?)",
+		age.Round(time.Second))
+	s.client.Clear()
+}
+
+// watchdog periodically clears the presence when the extension stops
+// heartbeating (browser quit, crashed or discarded tab, dead extension).
+func (s *Server) watchdog() {
+	t := time.NewTicker(watchdogTick)
+	defer t.Stop()
+	for range t.C {
+		s.checkStale(time.Now())
+	}
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
