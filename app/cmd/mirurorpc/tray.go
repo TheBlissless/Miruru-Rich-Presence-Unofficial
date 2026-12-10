@@ -24,6 +24,7 @@ var iconICO []byte
 //   - Start with Windows              (checkbox: HKCU Run entry)
 //   - Test presence (10 s)            (push a test activity to Discord)
 //   - Check for updates…              (look for a newer GitHub release)
+//   - Update Chrome extension…        (set up / refresh the app-managed folder)
 //   - Exit
 func runTray(status *rpc.Status, client *rpc.Client, cfg Config, cfgPath string, logger *log.Logger) {
 	systray.Run(func() { onTrayReady(status, client, cfg, cfgPath, logger) }, func() {})
@@ -53,6 +54,7 @@ func onTrayReady(status *rpc.Status, client *rpc.Client, cfg Config, cfgPath str
 
 	mTest := systray.AddMenuItem("Test presence (10 s)", "Push a test activity to Discord for 10 seconds")
 	mUpdate := systray.AddMenuItem("Check for updates…", "Look for a newer Miruro RPC release on GitHub")
+	mExt := systray.AddMenuItem("Update Chrome extension…", "Set up / refresh the app-managed unpacked extension folder")
 	mExit := systray.AddMenuItem("Exit", "Quit Miruro RPC")
 
 	// syncStatusText mirrors the Discord connection and the enabled state in
@@ -163,6 +165,11 @@ func onTrayReady(status *rpc.Status, client *rpc.Client, cfg Config, cfgPath str
 				// requests and message boxes (the click loop must stay
 				// responsive — see the comment above).
 				go checkForUpdate(true, cfg, cfgPath, logger)
+
+			case <-mExt.ClickedCh:
+				// Own goroutine, for the same reason: the extension
+				// refresh downloads a release asset and opens boxes.
+				go updateExtensionNow(logger)
 
 			case <-mExit.ClickedCh:
 				systray.Quit()

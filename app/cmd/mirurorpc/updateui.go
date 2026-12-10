@@ -55,6 +55,11 @@ func checkForUpdate(manual bool, cfg Config, cfgPath string, logger *log.Logger)
 		}
 		return
 	}
+
+	// The same release also feeds the app-managed Chrome extension folder
+	// (extensionui.go): refresh it when it ships a newer extension.
+	maybeUpdateExtension(rel, manual, logger)
+
 	if update.CompareVersions(rel.Tag, appVersion) <= 0 {
 		logger.Printf("update: %s is the latest (running %s)", rel.Tag, appVersion)
 		if manual {

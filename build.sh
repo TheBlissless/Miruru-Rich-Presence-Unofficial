@@ -10,8 +10,18 @@ cd "$(dirname "$0")"
 # update feed. It MUST point at the repo that publishes these exes — a fork
 # must not update itself with the upstream's releases. Empty disables the
 # updater ("Check for updates…" explains how to enable it).
-VERSION="1.2.4"
+VERSION="1.2.5"
 UPDATE_REPO="TheBlissless/Miruru-Rich-Presence-Unofficial"
+
+# The extension manifest's version must equal VERSION: the app's updater
+# compares the release tag with the extension's manifest version, and Chrome
+# only applies a strictly newer one.
+MANIFEST_VERSION="$(sed -n 's/.*"version": *"\([0-9][0-9.]*\)".*/\1/p' miruro-rpc-extension/manifest.json | head -1)"
+if [ "$MANIFEST_VERSION" != "$VERSION" ]; then
+  echo "ERROR: miruro-rpc-extension/manifest.json is version ${MANIFEST_VERSION:-not found}, but VERSION is $VERSION." >&2
+  echo "       Bump them together — the updater compares the release tag with the manifest version." >&2
+  exit 1
+fi
 
 LDFLAGS="-s -w -H windowsgui -X main.appVersion=$VERSION -X main.setupVersion=$VERSION"
 if [ -n "$UPDATE_REPO" ]; then

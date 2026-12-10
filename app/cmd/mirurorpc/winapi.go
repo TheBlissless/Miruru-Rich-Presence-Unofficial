@@ -4,6 +4,7 @@ package main
 
 import (
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -52,6 +53,67 @@ func msgBoxYesNoCancel(title, text string) int {
 	}
 	ret, _ := windows.MessageBox(0, t, c, uint32(windows.MB_YESNOCANCEL)|uint32(windows.MB_ICONQUESTION))
 	return int(ret)
+}
+
+// x/sys/windows has no clipboard wrappers; these are called directly.
+var (
+	user32DLL   = windows.NewLazySystemDLL("user32.dll")
+	kernel32DLL = windows.NewLazySystemDLL("kernel32.dll")
+
+	procOpenClipboard    = user32DLL.NewProc("OpenClipboard")
+	procCloseClipboard   = user32DLL.NewProc("CloseClipboard")
+	procEmptyClipboard   = user32DLL.NewProc("EmptyClipboard")
+	procSetClipboardData = user32DLL.NewProc("SetClipboardData")
+	procGlobalAlloc      = kernel32DLL.NewProc("GlobalAlloc")
+	procGlobalLock       = kernel32DLL.NewProc("GlobalLock")
+	procGlobalUnlock     = kernel32DLL.NewProc("GlobalUnlock")
+	procGlobalFree       = kernel32DLL.NewProc("GlobalFree")
+)
+
+const (
+	gmemMoveable  = 0x0002 // GMEM_MOVEABLE
+	cfUnicodeText = 13     // CF_UNICODETEXT
+)
+
+// setClipboardText puts s on the clipboard. Best effort — the caller also
+// shows the text in a message box, so failures are silently ignored.
+func setClipboardText(s string) {
+	u16, err := windows.UTF16FromString(s) // includes the terminating NUL
+	if err != nil || len(u16) == 0 {
+		return
+	}
+	// A missing proc would make Call panic; on Windows these always resolve.
+	for _, p := range []*windows.LazyProc{
+		procOpenClipboard, procCloseClipboard, procEmptyClipboard,
+		procSetClipboardData, procGlobalAlloc, procGlobalLock,
+		procGlobalUnlock, procGlobalFree,
+	} {
+		if p.Find() != nil {
+			return
+		}
+	}
+	if ret, _, _ := procOpenClipboard.Call(0); ret == 0 {
+		return
+	}
+	defer procCloseClipboard.Call()
+	if ret, _, _ := procEmptyClipboard.Call(); ret == 0 {
+		return
+	}
+	h, _, _ := procGlobalAlloc.Call(gmemMoveable, uintptr(len(u16)*2))
+	if h == 0 {
+		return
+	}
+	p, _, _ := procGlobalLock.Call(h)
+	if p == 0 {
+		procGlobalFree.Call(h)
+		return
+	}
+	copy(unsafe.Slice((*uint16)(unsafe.Pointer(p)), len(u16)), u16)
+	procGlobalUnlock.Call(h)
+	// After a successful SetClipboardData the system owns the memory.
+	if ret, _, _ := procSetClipboardData.Call(cfUnicodeText, h); ret == 0 {
+		procGlobalFree.Call(h)
+	}
 }
 
 // singletonMutex keeps the named mutex alive for the process lifetime.
