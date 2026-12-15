@@ -35,6 +35,12 @@
   const TICK_MS = 2000; // regular re-evaluation (SPA changes, late video)
   const RESEND_MS = 20000; // force resend so a restarted bridge catches up
   const IFRAME_VIDEO_MAX_AGE_MS = 5000; // ignore stale embedded player data
+  // A paused player cannot resume on its own — resuming fires a "play"
+  // event, which refreshes iframeVideo immediately. So while a report says
+  // "paused" it stays trustworthy far past IFRAME_VIDEO_MAX_AGE_MS (hidden
+  // tabs throttle the player frame's heartbeat timers); without this the
+  // "(Paused)" presence vanished a few seconds after pausing.
+  const IFRAME_PAUSED_MAX_AGE_MS = 5 * 60 * 1000;
 
   let browseStartedAt = Date.now(); // elapsed-time anchor for browsing states
   let iframeVideo = null; // latest video state reported by an embedded frame
@@ -68,7 +74,10 @@
   // Strip site noise: "Watch Dragon Ball Z Episode 12 - Miruro" -> "Dragon Ball Z"
   function cleanSeriesTitle(raw) {
     let clean = (raw || '').trim();
-    clean = clean.replace(/\s*[-\u2013\u2014\u00b7|/]\s*Miruro(?:\.tv|\.cx|\.online|\.to|\.bz)?.*$/i, '').trim();
+    // A leading site label ("Miruro.tv - Watch Dragon Ball Z") goes first, so
+    // the "Watch …" strip below can see the real title.
+    clean = clean.replace(/^Miruro(?:\.[a-z]{2,})\s*[-\u2013\u2014\u00b7|/]\s*/i, '').trim();
+    clean = clean.replace(/\s*[-\u2013\u2014\u00b7|/]\s*Miruro(?:\.[a-z]{2,})?.*$/i, '').trim();
     clean = clean.replace(/^Watch(?:ing)?\s+/i, '').trim();
     clean = clean.replace(/\s+(?:[-\u2013\u2014\u00b7|]\s*)?(?:Episode|Ep\.?)\s*\d+.*$/i, '').trim();
     return clean;
@@ -78,7 +87,10 @@
     const t = cleanSeriesTitle(text);
     if (!t || t.length < 2) return '';
     const lower = t.toLowerCase();
-    if (lower === 'miruro' || lower.includes('free anime streaming') || lower.includes('stream sub & dub')) {
+    // The service is only ever called "Miruro" in the presence: the bare
+    // site name — with or without a domain suffix — is never a title.
+    if (/^(?:www\.)?miruro(?:\.[a-z]{2,})?$/i.test(lower)) return '';
+    if (lower.includes('free anime streaming') || lower.includes('stream sub & dub')) {
       return '';
     }
     return t.length > 128 ? t.slice(0, 125) + '...' : t;
@@ -118,7 +130,7 @@
     // better series source there. On info pages the h1 is the anime itself.
     const fromTitle = usableTitle(document.title);
     const h1 = document.querySelector('h1');
-    const fromH1 = h1 ? cleanSeriesTitle(h1.textContent) : '';
+    const fromH1 = h1 ? usableTitle(h1.textContent) : '';
     if (preferDocumentTitle) {
       if (fromTitle) return fromTitle;
       if (fromH1 && !looksLikeEpisodeNumber(fromH1)) return fromH1;
@@ -218,13 +230,23 @@
   }
 
   // Direct <video> in this document wins; otherwise the freshest state
-  // reported by an embedded player frame (iframe.js).
+  // reported by an embedded player frame (iframe.js). A stale report that
+  // said "paused" is still honored (a paused player cannot un-pause without
+  // a "play" event, which refreshes the report) — otherwise the "(Paused)"
+  // indicator disappeared seconds after pausing even though the player was
+  // still paused.
   function getVideoTiming() {
     const video = findVideoElement(document);
     const direct = video ? readTiming(video) : null;
     if (direct) return direct;
-    if (iframeVideo && Date.now() - iframeVideo.at <= IFRAME_VIDEO_MAX_AGE_MS) {
-      return { currentTime: iframeVideo.currentTime, duration: iframeVideo.duration, paused: iframeVideo.paused };
+    if (iframeVideo) {
+      const age = Date.now() - iframeVideo.at;
+      if (age <= IFRAME_VIDEO_MAX_AGE_MS) {
+        return { currentTime: iframeVideo.currentTime, duration: iframeVideo.duration, paused: iframeVideo.paused };
+      }
+      if (iframeVideo.paused && age <= IFRAME_PAUSED_MAX_AGE_MS) {
+        return { currentTime: iframeVideo.currentTime, duration: iframeVideo.duration, paused: true };
+      }
     }
     return null;
   }

@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 # update feed. It MUST point at the repo that publishes these exes — a fork
 # must not update itself with the upstream's releases. Empty disables the
 # updater ("Check for updates…" explains how to enable it).
-VERSION="1.2.5"
+VERSION="1.2.6"
 UPDATE_REPO="TheBlissless/Miruru-Rich-Presence-Unofficial"
 
 # The extension manifest's version must equal VERSION: the app's updater

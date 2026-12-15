@@ -117,6 +117,23 @@ Ready-built Windows x64 binaries are in `dist/`:
   prefer `document.title`, and episode-number-like text ("Episode 12") is
   never used as a series or episode title (no more "Episode 12: Episode
   12").
+- **"(Paused)" vanished while still paused (1.2.6).** The player lives in
+  an embedded iframe whose state relay (`iframe.js`) re-reported only
+  while *playing* — on pause it sent one report and went silent — while
+  the top frame (`content.js`) dropped embedded-player data older than
+  5 s. Result: the paused indicator showed right after pausing, then
+  disappeared a few seconds later even though the episode was still
+  paused. The relay now keeps a heartbeat while paused, and a stale
+  report that said "paused" stays honored (a player cannot resume
+  without firing a `play` event, which refreshes the report immediately)
+  — only a stale *playing* report is dropped.
+- **The presence only ever calls the service "Miruro" (1.2.6).** The
+  Discord application the presence runs under is named "Miruro", and the
+  extension's own lines say "Miruro" only. The title cleanup now also
+  strips a leading site label ("Miruro.tv - Watch Dragon Ball Z") and
+  rejects the bare site name with any domain suffix ("Miruro.com",
+  "www.miruro.tv"), so no mirror's domain can leak into the anime-name
+  line.
 
 ## Install
 

@@ -10,7 +10,7 @@ rem UPDATE_REPO is the "owner/name" of the GitHub repo whose Releases are the
 rem update feed. It MUST point at the repo that publishes these exes - a fork
 rem must not update itself with the upstream's releases. Empty disables the
 rem updater ("Check for updates..." explains how to enable it).
-set VERSION=1.2.5
+set VERSION=1.2.6
 set UPDATE_REPO=TheBlissless/Miruru-Rich-Presence-Unofficial
 
 set LDFLAGS=-s -w -H windowsgui -X main.appVersion=%VERSION% -X main.setupVersion=%VERSION%

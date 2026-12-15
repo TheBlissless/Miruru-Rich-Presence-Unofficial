@@ -53,12 +53,12 @@
       paused: !!(video.paused || video.ended)
     };
 
-    // Live position sync while playing, event-driven while paused.
-    if (!data.paused && !syncInterval) {
+    // Live position sync while playing — and a heartbeat while paused: the
+    // top frame drops reports older than a few seconds, so going silent on
+    // pause made the "(Paused)" presence vanish there even though the
+    // player was still paused.
+    if (!syncInterval) {
       syncInterval = setInterval(report, 1000);
-    } else if (data.paused && syncInterval) {
-      clearInterval(syncInterval);
-      syncInterval = null;
     }
 
     const message = { type: 'MIRURO_VIDEO_STATE', data };
